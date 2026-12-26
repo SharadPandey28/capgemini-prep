@@ -670,6 +670,20 @@ pre.code .ln { color: #4e6480; user-select: none; display: inline-block; width: 
 .empty-state b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 4px; }
 .kbd { font-family: var(--mono); font-size: 10px; border: 1px solid var(--line-strong); border-bottom-width: 2px; background: #fff; padding: 1px 5px; border-radius: 5px; color: var(--muted); }
 
+/* ============ Communication round ============ */
+.comm-plan .mini-task .num { width: 48px; flex: 0 0 48px; font-size: 10px; }
+.comm-sim-steps .mini-task .num { width: 78px; flex: 0 0 78px; font-size: 9.5px; }
+.tpl-box { display: grid; gap: 6px; }
+.tpl-row { display: grid; grid-template-columns: 110px 1fr; gap: 10px; background: #fbf8f1; border: 1px solid #ece6da; border-radius: 9px; padding: 8px 10px; font-size: 12px; line-height: 1.5; }
+.tpl-row b { font-family: var(--mono); font-size: 10px; letter-spacing: .03em; color: var(--teal-dark); }
+.sim-clock { font-family: var(--mono); font-size: 46px; font-weight: 700; letter-spacing: -0.04em; color: var(--ink); margin-top: 14px; line-height: 1; }
+.sim-clock.warn { color: var(--coral); }
+.wc-pill { display: inline-flex; align-items: center; font-family: var(--mono); font-size: 9.5px; font-weight: 600; padding: 2px 6px; border-radius: 5px; background: #f0ece2; color: var(--muted); margin-left: 6px; }
+.wc-pill.ok { background: var(--green-soft); color: #0f6945; }
+.wc-pill.near { background: var(--amber-soft); color: #8b4c06; }
+#speak-timer.warn { color: var(--coral); }
+@media (max-width: 760px) { .tpl-row { grid-template-columns: 1fr; gap: 3px; } .sim-clock { font-size: 38px; } }
+
 /* ============ Responsive ============ */
 @media (max-width: 1180px) {
   .hero { grid-template-columns: 1fr; }

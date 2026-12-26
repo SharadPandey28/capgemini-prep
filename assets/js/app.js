@@ -46,6 +46,7 @@
       solvedCoding: {},
       prompts: {},
       canvas: {},
+      commWriting: {},
       activeQuiz: null,
       lastResult: null
     };
@@ -55,7 +56,7 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return defaultState();
       const parsed = JSON.parse(raw);
-      return Object.assign(defaultState(), parsed, { tasks: parsed.tasks || {}, qStats: parsed.qStats || {}, attempts: parsed.attempts || [], solvedDebug: parsed.solvedDebug || {}, solvedCoding: parsed.solvedCoding || {}, prompts: parsed.prompts || {}, canvas: parsed.canvas || {} });
+      return Object.assign(defaultState(), parsed, { tasks: parsed.tasks || {}, qStats: parsed.qStats || {}, attempts: parsed.attempts || [], solvedDebug: parsed.solvedDebug || {}, solvedCoding: parsed.solvedCoding || {}, prompts: parsed.prompts || {}, canvas: parsed.canvas || {}, commWriting: parsed.commWriting || {} });
     } catch (e) { return defaultState(); }
   }
   let state = loadState();
@@ -67,7 +68,8 @@
     codingId: null, revealCoding: { id: null, hint: false, fix: false },
     resultId: null,
     flash: { deck: 'All', idx: 0, show: false, order: null, orderDeck: 'All' },
-    puzzleReveal: {}
+    puzzleReveal: {},
+    comm: { quiz: null, revealWriting: {}, revealSpeaking: {}, speakId: 'sp1', sim: { remaining: 1800, running: false, deadline: null } }
   };
   let quizTimer = null;
   let pendingConfirm = null;
@@ -302,7 +304,7 @@
     </div>
 
     <div class="mt-24">
-      <div class="section-head"><div><div class="eyebrow">Core Exceller OA · dev_&lt;commit&gt; / alpha_&lt;stack&gt; (≈4.25–11 LPA)</div><h2 class="section-title" style="margin-top:4px">The five-stage gauntlet reported in 2026 drives</h2></div><a class="btn btn-soft btn-sm" href="#/research">Why we believe this →</a></div>
+      <div class="section-head"><div><div class="eyebrow">Core Exceller OA · dev_&lt;commit&gt; / alpha_&lt;stack&gt; (≈4.25–11 LPA)</div><h2 class="section-title" style="margin-top:4px">The five-stage gauntlet reported in 2026 drives</h2></div><div class="row wrap"><a class="btn btn-primary btn-sm" href="#/comm">Round 1 · Communication guide →</a><a class="btn btn-soft btn-sm" href="#/research">Why we believe this →</a></div></div>
       <div class="pattern-strip">${stageCards}</div>
       <div class="track-banner">
         <div><b>Alpha / Root 13–16 LPA uses a separate project-heavy paper:</b> 120 min — DSA (≈25 min) → prompt writing (≈20 min) → AI-assisted bug fix in a React/Django/Node repo (≈25–30 min) → feature development, e.g. wallet pagination (≈40–45 min).</div>
@@ -1231,22 +1233,191 @@
   }
 
   /* ================================================================
+     VIEW: ENGLISH COMMUNICATION (ROUND 1)
+     ================================================================ */
+  const COMM = window.CG_COMM || { meta:{}, facts:[], recalls:[], modules:[], grammarRules:[], writingTemplate:[], speakingFrames:[], mcqs:[], writing:[], speaking:[], simulation:[], tips:[], plan7:[] };
+  const COMMMAP = Object.fromEntries(COMM.mcqs.map(q => [q.id, q]));
+  let commSpeakTimer = null, commSimTimer = null;
+  function countWords(s) { const t = (s || '').trim(); return t ? t.split(/\s+/).length : 0; }
+  function commTypeLabel(t) { return ({ grammar: 'Grammar', situational: 'Situational', reading: 'Reading', listening: 'Listening' }[t] || t); }
+  function commTypeBadge(t) { return ({ grammar: 'badge-teal', situational: 'badge-amber', reading: 'badge-violet', listening: 'badge-blue' }[t] || 'badge-ghost'); }
+  function commFullContext(q) {
+    if (!q.context) return '';
+    if (/^Same remote-work passage/i.test(q.context)) { const src = COMM.mcqs.find(x => x.id === 'comm-r04'); return src ? src.context.replace(/^Passage:\s*/i, '') : q.context; }
+    if (/^Same script/i.test(q.context)) { const src = COMM.mcqs.find(x => x.id === (['comm-l02', 'comm-l03'].includes(q.id) ? 'comm-l01' : 'comm-l04')); return src ? src.context.replace(/^Listening script[^:]*:\s*/i, '') : q.context; }
+    return q.context.replace(/^(Passage|Listening script[^:]*):\s*/i, '');
+  }
+  function viewComm(params) {
+    const tab = ['guide', 'mcqs', 'writing', 'speaking', 'sim'].includes(params.get('tab')) ? params.get('tab') : 'guide';
+    const c = viewState.comm;
+    const tabs = [['guide', 'Round guide'], ['mcqs', `MCQ drill (${COMM.mcqs.length})`], ['writing', `Writing lab (${COMM.writing.length})`], ['speaking', `Speaking studio (${COMM.speaking.length})`], ['sim', 'Timed simulation']];
+    const tabBar = `<div class="tabs" role="tablist">${tabs.map(([id, label]) => `<a class="tab ${tab === id ? 'active' : ''}" href="#/comm?tab=${id}">${label}</a>`).join('')}</div>`;
+    const head = `<div class="page-head"><div><div class="eyebrow">Round 1 · English Communication · online from home</div><h1 class="page-title">Communication Round</h1><p class="page-sub">The first gate before the college technical day: LSRW (Listening, Speaking, Reading, Writing), grammar, workplace situations and email writing. Reported 30–60 minutes, AI-proctored, and <b>not safely skippable</b> — some colleges called it non-eliminatory, yet candidates were dropped after it. Use this studio to learn the format, rehearse the exact 2026 recalls, and drill under time.</p></div><div>${tabBar}</div></div>`;
+    let body = '';
+    if (tab === 'guide') {
+      body = `
+      <div class="stat-row" style="margin-top:0">
+        <div class="stat-card"><div class="stat-label">Reported duration</div><div class="stat-value" style="font-size:22px">30–60 <small>min</small></div><div class="stat-note">Usually one overall timer</div></div>
+        <div class="stat-card"><div class="stat-label">Speaking</div><div class="stat-value" style="font-size:22px">2 <small>prompts</small></div><div class="stat-note">60–90 sec each · image compare also reported</div></div>
+        <div class="stat-card"><div class="stat-label">Writing</div><div class="stat-value" style="font-size:22px">Email <small>+ update</small></div><div class="stat-note">50–100 words · cover every bullet</div></div>
+        <div class="stat-card"><div class="stat-label">MCQ modules</div><div class="stat-value" style="font-size:22px">4 <small>types</small></div><div class="stat-note">Grammar · Reading · Listening · Situational</div></div>
+      </div>
+      <div class="callout mt-16"><b>Exam reality check:</b> ${esc(COMM.meta.mode)}. ${esc(COMM.meta.weight)}. Module order and exact counts vary by slot — some candidates saw six parts (grammar, RC, listening, speaking, email/update, situational), others had a narrower set. ${esc(COMM.meta.sourceNote)}</div>
+      <div class="section-head mt-24"><div><div class="eyebrow">What candidates actually asked · 2026</div><h2 class="section-title" style="margin-top:3px">Recalled questions &amp; task formats</h2></div><span class="badge badge-teal">First-hand reports · order and counts vary</span></div>
+      <div class="recall-grid">${COMM.recalls.map(r => `<div class="recall-card"><div class="row wrap" style="gap:6px"><span class="badge badge-teal">${esc(r.tag)}</span><span class="badge badge-ghost">Recalled</span></div><h3>${esc(r.title)}</h3><ul>${r.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>`).join('')}</div>
+      <div class="section-head mt-24"><div><div class="eyebrow">Six modules · what to do &amp; traps</div><h2 class="section-title" style="margin-top:3px">How each part is built</h2></div></div>
+      <div class="grid grid-2">${COMM.modules.map(m => `<div class="card card-pad"><div class="row" style="align-items:center;gap:9px"><span style="font-size:22px">${m.icon}</span><div><div class="eyebrow muted">${esc(m.id)}</div><h3 style="font-size:18px;margin-top:2px">${esc(m.name)}</h3></div></div><p class="small muted mt-8">${esc(m.what)}</p><div class="concept-section-title" style="margin-top:12px">Do this</div><ul class="know-list">${m.how.map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="concept-section-title" style="margin-top:12px">Traps / close options</div><div class="trap-box"><ul>${m.traps.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div>`).join('')}</div>
+      <div class="grid grid-2 mt-20" style="align-items:start">
+        <div class="card card-pad"><div class="eyebrow">Grammar rules that repeat</div><h2 class="section-title" style="font-size:20px;margin-top:3px">Ten rules to revise in 10 minutes</h2><div class="stack-sm mt-12">${COMM.grammarRules.map(([t, d]) => `<div class="finding"><div class="fnum">✓</div><div><h4>${esc(t)}</h4><p>${esc(d)}</p></div></div>`).join('')}</div></div>
+        <div class="stack">
+          <div class="card card-pad"><div class="eyebrow">Writing blueprint</div><h2 class="section-title" style="font-size:20px;margin-top:3px">Six-line professional email / update</h2><div class="tpl-box mt-12">${COMM.writingTemplate.map(([k, v]) => `<div class="tpl-row"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('')}</div></div>
+          <div class="card card-pad"><div class="eyebrow">Speaking frames</div><h2 class="section-title" style="font-size:20px;margin-top:3px">Never freeze for 60–90 seconds</h2><div class="stack-sm mt-12">${COMM.speakingFrames.map(([t, f]) => `<div class="pyq-block"><b>${esc(t)}</b>${esc(f)}</div>`).join('')}</div></div>
+        </div>
+      </div>
+      <div class="grid grid-2 mt-20" style="align-items:start">
+        <div class="card card-pad"><div class="eyebrow">7-day micro-plan</div><h2 class="section-title" style="font-size:20px;margin-top:3px">One focused block a day</h2><div class="stack-sm mt-12 comm-plan">${COMM.plan7.map(([d, x]) => `<div class="mini-task" style="border-top:1px dashed var(--line)"><div class="num">${esc(d)}</div><div class="body">${esc(x)}</div></div>`).join('')}</div><div class="mt-12"><button class="btn btn-primary btn-sm" data-action="go" data-href="#/comm?tab=sim">Try the timed simulation →</button></div></div>
+        <div class="card card-pad"><div class="eyebrow">Tricks &amp; exam-day tips</div><h2 class="section-title" style="font-size:20px;margin-top:3px">Score more with the same English</h2><div class="stack-sm mt-12">${COMM.tips.map((t, i) => `<div class="mini-task" style="border-top:1px dashed var(--line)"><div class="num">${String(i + 1).padStart(2, '0')}</div><div class="body">${esc(t)}</div></div>`).join('')}</div></div>
+      </div>`;
+    } else if (tab === 'mcqs') {
+      if (c.quiz) {
+        const z = c.quiz, total = z.ids.length;
+        if (z.idx >= total) {
+          const correct = z.ids.filter(id => z.answers[id] === COMMMAP[id].ans).length, attempted = Object.keys(z.answers).length;
+          body = `<div class="result-hero"><div class="score-ring">${ringSvg(pct(correct, total), 132, 10)}<div class="ring-center"><div class="ring-num">${pct(correct, total)}<small>%</small></div><div class="ring-label">SCORE</div></div></div><div style="flex:1;min-width:260px"><div class="eyebrow" style="color:#f6b45a">COMMUNICATION DRILL · ${esc(z.label)}</div><h2>Drill complete</h2><p>${correct} of ${total} correct (${attempted} attempted). Review the explanations below, then retry only the missed type or run the timed simulation.</p></div></div>
+            <div class="row wrap mt-16"><button class="btn btn-primary btn-sm" data-action="comm-start" data-set="${esc(z.set)}">Retry this set</button><button class="btn btn-soft btn-sm" data-action="comm-exit">Back to drill menu</button><a class="btn btn-ghost btn-sm" href="#/comm?tab=sim">Timed simulation →</a></div>
+            <div class="review-list mt-16">${z.ids.map((id, i) => { const q = COMMMAP[id], sel = z.answers[id], ok = sel === q.ans; return `<div class="review-item ${sel === undefined ? 'unanswered' : ok ? 'correct' : 'wrong'}"><div class="review-head"><div class="row wrap" style="gap:6px"><span class="badge badge-ghost">Q${i + 1}</span><span class="badge ${commTypeBadge(q.type)}">${esc(commTypeLabel(q.type))}</span><span class="badge badge-ghost">${esc(q.topic)}</span><span class="badge ${ok ? 'badge-green' : sel === undefined ? 'badge-ghost' : 'badge-coral'}">${sel === undefined ? 'Skipped' : ok ? '✓ Correct' : '✕ Incorrect'}</span></div></div>${q.context ? `<div class="pyq-block mb-8">${esc(commFullContext(q))}</div>` : ''}<div class="review-q">${esc(q.q)}</div><div class="review-line ${ok ? 'good' : 'bad'}">Your answer: <b>${sel === undefined ? 'Not answered' : esc(optionText(q, sel))}</b></div>${!ok ? `<div class="review-line good">Correct answer: <b>${esc(optionText(q, q.ans))}</b></div>` : ''}<div class="review-exp"><b>Why:</b> ${esc(q.exp)}</div></div>`; }).join('')}</div>`;
+        } else {
+          const q = COMMMAP[z.ids[z.idx]], sel = z.answers[q.id], answered = sel !== undefined;
+          const opts = q.opts.map((o, i) => { let cls = 'option'; if (answered) { cls += ' disabled'; if (i === q.ans) cls += ' correct'; else if (i === sel) cls += ' wrong'; } return `<button class="${cls}" data-action="${answered ? 'noop' : 'comm-answer'}" data-idx="${i}" ${answered ? 'disabled' : ''}><span class="letter">${['A', 'B', 'C', 'D'][i]}</span><span>${esc(o)}</span></button>`; }).join('');
+          body = `<div class="practice-only"><div class="quiz-top"><div class="quiz-meta"><span class="badge badge-teal">${esc(z.label)}</span><span class="badge ${commTypeBadge(q.type)}">${esc(commTypeLabel(q.type))}</span><span class="badge badge-ghost">${esc(q.topic)}</span></div><div class="quiz-meta"><span class="quiz-progress-text">Question ${z.idx + 1} of ${total}</span><button class="btn btn-ghost btn-sm" data-action="comm-exit">Exit drill</button></div></div>
+            <div class="quiz-card">${q.context ? `<div class="pyq-block mb-12"><b>${q.type === 'listening' ? 'Audio script — read once at a natural pace (or have a friend read it)' : 'Passage'}</b>${esc(commFullContext(q))}</div>` : ''}<div class="q-text">${esc(q.q)}</div><div class="options">${opts}</div>${answered ? `<div class="explain"><div class="explain-block why ${sel === q.ans ? '' : 'wrong'}"><b>${sel === q.ans ? 'CORRECT' : 'NOT QUITE — CORRECT ANSWER: ' + ['A', 'B', 'C', 'D'][q.ans]}</b>${esc(q.exp)}</div></div>` : ''}<div class="quiz-footer"><button class="btn btn-ghost btn-sm" data-action="comm-prev" ${z.idx === 0 ? 'disabled' : ''}>← Previous</button><div class="row">${answered ? `<button class="btn btn-primary" data-action="comm-next">${z.idx === total - 1 ? 'Finish & see score' : 'Next question'} →</button>` : `<button class="btn btn-ghost btn-sm" data-action="comm-next">Skip →</button>`}</div></div></div>
+            <p class="small muted mt-12" style="text-align:center">Drill mode: choose an option to lock it and reveal the explanation. Keyboard <span class="kbd">1</span>–<span class="kbd">4</span> select · <span class="kbd">Enter</span> next.</p></div>`;
+        }
+      } else {
+        const counts = { grammar: COMM.mcqs.filter(q => q.type === 'grammar').length, situational: COMM.mcqs.filter(q => q.type === 'situational').length, reading: COMM.mcqs.filter(q => q.type === 'reading').length, listening: COMM.mcqs.filter(q => q.type === 'listening').length };
+        const cards = [
+          ['grammar', '✍️', 'Grammar & sentence correction', 'SVA, modifiers, comparatives, parallelism, tenses, pronouns, articles, prepositions, conditionals, reported speech, redundancy.', counts.grammar + ' Q · ~45 sec/Q'],
+          ['situational', '🧭', 'Situational / workplace judgement', 'Scope creep, conflict, missed deadlines, mistakes, handoffs, client escalation, unsafe shortcuts. Pick professional + practical + collaborative.', counts.situational + ' Q · ~35 sec/Q'],
+          ['reading', '📖', 'Reading comprehension', 'Two short case-study passages with main idea, detail, inference, purpose and NOT/EXCEPT questions.', counts.reading + ' Q · ~75 sec/Q'],
+          ['listening', '🎧', 'Listening comprehension', 'Two read-aloud scripts with gist, detail, number and final-decision questions. Read once or have a friend read at normal speed.', counts.listening + ' Q · ~60 sec/Q'],
+          ['all', '🎯', 'Full mixed drill', 'All four types shuffled — closest to the MCQ portion of the real round. No timer here; use the Timed Simulation tab for pressure.', COMM.mcqs.length + ' Q · untimed']
+        ];
+        body = `<div class="callout teal mb-16"><b>How to drill:</b> grammar and situational sets are the highest-yield quick wins; reading and listening reward method more than vocabulary. Each answer gives the reason, so review before moving on. For listening, read the script aloud once at a natural pace (or ask a friend/phone TTS) and answer without looking back.</div>
+        <div class="practice-grid">${cards.map(([set, icon, title, desc, meta]) => `<div class="start-card ${set === 'all' ? 'featured' : ''}"><div class="meta-row"><span>${meta}</span></div><div class="row" style="gap:8px"><span style="font-size:21px">${icon}</span><h3>${esc(title)}</h3></div><p>${esc(desc)}</p><div class="actions"><button class="btn ${set === 'all' ? 'btn-primary' : 'btn-dark'}" data-action="comm-start" data-set="${set}">Start ${set === 'all' ? 'mixed drill' : set + ' drill'} →</button></div></div>`).join('')}</div>
+        <div class="callout mt-16"><b>Where these questions come from:</b> the grammar and writing items are drawn from the attached English Communication Practice Set; grammar topics, RC style, listening style, speaking prompts and the vacation-handover email come from first-hand 2026 candidate recalls. Situational and additional RC/listening items are original practice modelled on the reported format — not leaked originals.</div>`;
+      }
+    } else if (tab === 'writing') {
+      body = `
+      <div class="grid grid-2" style="align-items:start">
+        <div class="callout teal"><b>Golden rule:</b> an email is a mini-spec. Subject → greeting → purpose → all bullet details (status, pending, dates, ask) → polite close. 60–100 words is enough; missing a prompt bullet hurts more than simple vocabulary.</div>
+        <div class="callout"><b>Word-count meter:</b> type in the box — your word count updates live and turns green when inside the target range. Drafts save automatically in this browser. Compare with the model only after writing your own.</div>
+      </div>
+      <div class="stack mt-16">${COMM.writing.map(w => { const draft = (state.commWriting && state.commWriting[w.id]) || ''; const wc = countWords(draft); const ok = wc >= w.min && wc <= w.max; const show = c.revealWriting[w.id];
+        return `<div class="card card-pad writing-card"><div class="row wrap between" style="align-items:flex-start;gap:8px"><div><div class="row wrap" style="gap:6px"><span class="badge badge-amber">${esc(w.level)}</span><span class="badge badge-ghost">${w.min}–${w.max} words</span><span class="badge badge-teal">Email draft</span></div><h3 style="font-size:19px;margin-top:7px">${esc(w.title)}</h3></div></div><div class="statement mt-8">${esc(w.scenario)}</div><div class="pill-row">${w.points.map(p => `<span class="badge badge-ghost">✓ ${esc(p)}</span>`).join('')}</div>
+        <div class="field mt-12"><label for="cw-${w.id}">Your draft · <span id="wc-${w.id}" class="wc-pill ${wc === 0 ? '' : ok ? 'ok' : 'near'}">${wc} words / target ${w.min}–${w.max}</span></label><textarea id="cw-${w.id}" data-comm-writing="${w.id}" rows="7" placeholder="Subject: …&#10;&#10;Dear …,&#10;…">${esc(draft)}</textarea></div>
+        <div class="row wrap mt-8"><button class="btn btn-ghost btn-sm" data-action="comm-writing-reveal" data-id="${w.id}">${show ? 'Hide model answer' : 'Show model answer'}</button><button class="btn btn-ghost btn-sm" data-action="comm-writing-clear" data-id="${w.id}">Clear draft</button><span class="small muted">${w.tips[0]}</span></div>
+        ${show ? `<div class="pyq-block mt-12" style="white-space:pre-line"><b>Model answer · compare structure, not wording</b>${esc(w.model)}</div><div class="mt-8"><ul class="know-list">${w.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}</div>`; }).join('')}</div>`;
+    } else if (tab === 'speaking') {
+      const sid = c.speakId && COMM.speaking.some(x => x.id === c.speakId) ? c.speakId : COMM.speaking[0].id; c.speakId = sid;
+      const sp = COMM.speaking.find(x => x.id === sid), show = !!c.revealSpeaking[sid];
+      body = `<div class="callout mb-16"><b>How speaking is scored:</b> clarity, fluency, structure, relevance and confidence — not accent or fancy words. You get 1–2 prompts (≈60–90 sec each); some slots show an image to compare or give 30–45 sec prep. Use the timer below: <b>15s think → 60/90s speak aloud</b>. Use your phone’s voice recorder if you want to replay yourself.</div>
+      <div class="lab-layout">
+        <div class="lab-list">${COMM.speaking.map(p => `<button class="lab-item ${p.id === sid ? 'active' : ''}" data-action="comm-speak-select" data-id="${p.id}" style="text-align:left;cursor:pointer"><div class="lab-item-top"><span class="lab-item-title">${esc(p.title)}</span></div><div class="lab-item-sub"><span class="badge badge-ghost">${esc(p.tag)}</span><span>${p.time}s</span></div></button>`).join('')}</div>
+        <div class="lab-detail"><div class="pill-row"><span class="badge badge-violet">${esc(sp.tag)}</span><span class="badge badge-ghost">${sp.time} seconds</span></div><h2 style="font-size:22px">${esc(sp.title)}</h2><div class="statement">${esc(sp.prompt)}</div>
+          <div class="grid grid-2 mt-12" style="align-items:start"><div><div class="eyebrow muted">Your skeleton</div><ul class="know-list mt-8">${sp.structure.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div><div><div class="eyebrow muted">Delivery tips</div><ul class="know-list mt-8">${sp.tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div>
+          <div class="coach-box mt-16"><div class="coach-head"><div><div class="eyebrow">Speaking timer</div><div class="coach-score"><b id="speak-timer">${fmtDuration(sp.time)}</b><span id="speak-timer-label">READY · use 15s to plan keywords</span></div></div><div class="row wrap"><button class="btn btn-soft btn-sm" data-action="comm-speak-start" data-sec="15" data-label="PREP · jot 3 keywords">15s think</button><button class="btn btn-primary btn-sm" data-action="comm-speak-start" data-sec="${sp.time}" data-label="SPEAK NOW">Start ${sp.time}s</button><button class="btn btn-ghost btn-sm" data-action="comm-speak-reset" data-sec="${sp.time}">Reset</button></div></div><p class="tiny muted" style="margin-top:7px">Timer runs in this page only; it does not record audio. Speak at a relaxed pace — finishing 5–10 seconds early is fine.</p></div>
+          <div class="lab-actions"><button class="btn btn-dark btn-sm" data-action="comm-speak-reveal" data-id="${sp.id}">${show ? 'Hide model answer' : 'Reveal model answer'}</button></div>
+          ${show ? `<div class="pyq-block mt-12">${esc(sp.model)}</div>` : ''}
+          <div class="callout teal mt-16"><b>Image-comparison recipe (also reported):</b> Both images show… → In the first image… whereas in the second… → They are similar in that… → Overall, I think… (describe → compare → similarity → conclusion).</div>
+        </div>
+      </div>`;
+    } else {
+      const sim = c.sim;
+      body = `<div class="grid grid-2" style="align-items:start">
+        <div class="card card-pad"><div class="row between wrap"><div><div class="eyebrow">Timed simulation</div><h2 class="section-title" style="font-size:20px;margin-top:3px">30-minute communication sprint</h2></div><span class="badge badge-amber">No pausing the real test</span></div><div class="sim-clock" id="sim-timer">${fmtDuration(sim.remaining)}</div><div class="row wrap mt-12"><button class="btn btn-primary" id="sim-start" data-action="comm-sim-start" ${sim.running ? 'disabled' : ''}>${sim.running ? 'Running…' : (sim.remaining < 1800 ? 'Resume timer' : 'Start 30:00 timer')}</button><button class="btn btn-soft" id="sim-pause" data-action="comm-sim-pause" ${sim.running ? '' : 'disabled'}>Pause</button><button class="btn btn-ghost" data-action="comm-sim-reset">Reset</button></div><p class="small muted mt-12">The timer keeps running only while you stay on this page. Use the buttons in the checklist to open each drill/lab; come back to this page if time runs out. There is no automatic grading across tabs — this is a rehearsal for pacing.</p></div>
+        <div class="card card-pad"><div class="eyebrow">Simulation order</div><h2 class="section-title" style="font-size:20px;margin-top:3px">What to do, in order</h2><div class="stack-sm mt-12 comm-sim-steps">${COMM.simulation.map(s => `<div class="mini-task" style="border-top:1px dashed var(--line)"><div class="num">${esc(s.time)}</div><div class="body"><b>${esc(s.title)}</b><div class="small muted mt-4">${esc(s.detail)}</div></div></div>`).join('')}</div></div>
+      </div>
+      <div class="card card-pad mt-16"><div class="eyebrow">Simulation checklist</div><h2 class="section-title" style="font-size:20px;margin-top:3px">Open each task in order (fresh tab not required)</h2><div class="grid grid-3 mt-12" style="gap:10px">
+        <a class="intel-card" href="#/comm?tab=mcqs" style="text-decoration:none"><div class="eyebrow muted">1 · ≈8 MIN</div><div class="big">Grammar + situational drill</div><p>Run the “Full mixed drill” or grammar/situational sets; aim ≥80% and note every rule you missed.</p><div class="mt-8"><span class="task-link">Open drill →</span></div></a>
+        <a class="intel-card" href="#/comm?tab=mcqs" style="text-decoration:none"><div class="eyebrow muted">2 · ≈8 MIN</div><div class="big">Reading + listening</div><p>Do the reading and listening sets back-to-back; for listening, read the script once only (or use TTS/friend).</p><div class="mt-8"><span class="task-link">Open RC / listening →</span></div></a>
+        <a class="intel-card" href="#/comm?tab=writing" style="text-decoration:none"><div class="eyebrow muted">3 · ≈10 MIN</div><div class="big">Write 2 emails</div><p>Pick w1 (vacation handover) + w2 (status update); 5 min each + 1 min proofread. Stay in 60–100 words.</p><div class="mt-8"><span class="task-link">Open writing lab →</span></div></a>
+        <a class="intel-card" href="#/comm?tab=speaking" style="text-decoration:none"><div class="eyebrow muted">4 · ≈4 MIN</div><div class="big">Speak 2 prompts</div><p>Use sp1 (mistake) and sp2 (future collaboration) or sp3 (image compare); 15s think + 60–90s speak each.</p><div class="mt-8"><span class="task-link">Open speaking studio →</span></div></a>
+        <div class="intel-card"><div class="eyebrow muted">5 · ≈2 MIN</div><div class="big">Self-review</div><p>Check: did I cover every prompt bullet? Did I keep speaking without freezing? Did I eliminate extreme options? Write one fix for next run.</p></div>
+        <div class="intel-card"><div class="eyebrow muted">LOGISTICS</div><div class="big">Camera, mic, ID, quiet room</div><p>Join 10 min early; test mic/headphones; keep rough paper + pen; notifications off; one tab only.</p></div>
+      </div></div>`;
+    }
+    return `${head}${body}`;
+  }
+  function commStart(set) {
+    let pool = COMM.mcqs.slice();
+    if (set && set !== 'all') pool = pool.filter(q => q.type === set);
+    if (!pool.length) { showToast('No questions in this set.'); return; }
+    if (set === 'all') pool = shuffle(pool);
+    const labels = { grammar: 'Grammar', situational: 'Situational judgement', reading: 'Reading comprehension', listening: 'Listening comprehension', all: 'Full mixed' };
+    viewState.comm.quiz = { set, label: labels[set] || 'Communication drill', ids: pool.map(q => q.id), idx: 0, answers: {} };
+    renderRoute(false);
+  }
+  function startCommSpeak(sec, label) {
+    if (commSpeakTimer) { clearInterval(commSpeakTimer); commSpeakTimer = null; }
+    const end = Date.now() + sec * 1000;
+    const lbl = document.getElementById('speak-timer-label'); if (lbl) lbl.textContent = label || 'SPEAKING';
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      const el = document.getElementById('speak-timer');
+      if (el) { el.textContent = fmtDuration(left); el.classList.toggle('warn', left <= 10); }
+      if (left <= 0) { clearInterval(commSpeakTimer); commSpeakTimer = null; const l = document.getElementById('speak-timer-label'); if (l) l.textContent = "TIME'S UP · stop and review"; showToast("Time's up — stop speaking and review your structure."); }
+    };
+    tick(); commSpeakTimer = setInterval(tick, 250);
+  }
+  function commUpdateSimUI() {
+    const sim = viewState.comm.sim;
+    const t = document.getElementById('sim-timer'); if (t) { t.textContent = fmtDuration(sim.remaining); t.classList.toggle('warn', sim.remaining <= 300); }
+    const s = document.getElementById('sim-start'); if (s) { s.disabled = sim.running; s.textContent = sim.running ? 'Running…' : (sim.remaining < 1800 ? 'Resume timer' : 'Start 30:00 timer'); }
+    const p = document.getElementById('sim-pause'); if (p) p.disabled = !sim.running;
+  }
+  function commStartSim() {
+    const sim = viewState.comm.sim; if (sim.running) return;
+    if (sim.remaining <= 0) sim.remaining = 1800;
+    sim.running = true; sim.deadline = Date.now() + sim.remaining * 1000;
+    commUpdateSimUI();
+    const tick = () => {
+      sim.remaining = Math.max(0, Math.ceil((sim.deadline - Date.now()) / 1000));
+      commUpdateSimUI();
+      if (sim.remaining <= 0) { clearInterval(commSimTimer); commSimTimer = null; sim.running = false; sim.deadline = null; commUpdateSimUI(); showToast('Timer complete — review your answers and move to self-review.'); }
+    };
+    tick(); commSimTimer = setInterval(tick, 500);
+  }
+  function commPauseSim() {
+    const sim = viewState.comm.sim;
+    if (commSimTimer) { clearInterval(commSimTimer); commSimTimer = null; }
+    if (sim.running && sim.deadline) sim.remaining = Math.max(0, Math.ceil((sim.deadline - Date.now()) / 1000));
+    sim.running = false; sim.deadline = null; commUpdateSimUI();
+  }
+  function clearCommTimers() {
+    if (commSpeakTimer) { clearInterval(commSpeakTimer); commSpeakTimer = null; }
+    if (commSimTimer) { clearInterval(commSimTimer); commSimTimer = null; }
+    if (viewState.comm && viewState.comm.sim && viewState.comm.sim.running) { const sim = viewState.comm.sim; sim.remaining = Math.max(0, Math.ceil((sim.deadline - Date.now()) / 1000)); sim.running = false; sim.deadline = null; }
+  }
+
+  /* ================================================================
      ROUTER
      ================================================================ */
   function renderRoute(preserveScroll) {
     const y = preserveScroll ? window.scrollY : 0;
     const { path, params } = parseHash();
-    const titles = { dashboard: 'Dashboard', plan: '10-Day Plan', ai: 'AI Literacy', tech: 'Technical MCQs', pyq: 'PYQ Vault', debug: 'Debugging Lab', 'ai-coding': 'AI Coding Lab', mock: 'Mock Arena', quiz: 'Mock / Practice', interview: 'Interview Room', research: 'Research & Sources' };
+    const titles = { dashboard: 'Dashboard', plan: '10-Day Plan', comm: 'Communication Round', ai: 'AI Literacy', tech: 'Technical MCQs', pyq: 'PYQ Vault', debug: 'Debugging Lab', 'ai-coding': 'AI Coding Lab', mock: 'Mock Arena', quiz: 'Mock / Practice', interview: 'Interview Room', research: 'Research & Sources' };
     const crumb = document.getElementById('crumb-current'); if (crumb) crumb.textContent = titles[path] || 'Dashboard';
     document.title = `${titles[path] || 'Dashboard'} · Exceller/27 Prep Lab`;
 
     if (path !== 'quiz' && quizTimer) { clearInterval(quizTimer); quizTimer = null; }
+    clearCommTimers();
 
     let html = '';
     try {
       switch (path) {
         case 'dashboard': html = viewDashboard(); break;
         case 'plan': html = viewPlan(); break;
+        case 'comm': html = viewComm(params); break;
         case 'ai': html = viewSection('ai', params); break;
         case 'tech': html = viewSection('tech', params); break;
         case 'pyq': html = viewPyq(); break;
@@ -1275,6 +1446,11 @@
     const promptInput = document.getElementById('prompt-input');
     if (promptInput) promptInput.addEventListener('input', e => { const id = e.target.dataset.promptId; state.prompts[id] = e.target.value; saveState(); updateCoach(); });
     document.querySelectorAll('[data-canvas-key]').forEach(ta => ta.addEventListener('input', e => { state.canvas[e.target.dataset.canvasKey] = e.target.value; saveState(); }));
+    document.querySelectorAll('[data-comm-writing]').forEach(ta => ta.addEventListener('input', e => {
+      const id = e.target.dataset.commWriting; state.commWriting[id] = e.target.value; saveState();
+      const w = COMM.writing.find(x => x.id === id), el = document.getElementById('wc-' + id);
+      if (w && el) { const n = countWords(e.target.value); el.textContent = `${n} words / target ${w.min}–${w.max}`; el.className = 'wc-pill ' + (n === 0 ? '' : (n >= w.min && n <= w.max ? 'ok' : 'near')); }
+    }));
     if (path === 'quiz') ensureQuizTimer();
   }
 
@@ -1351,6 +1527,32 @@
       return;
     }
 
+    /* ---- communication round ---- */
+    if (act === 'comm-start') { e.preventDefault(); commStart(ds.set); return; }
+    if (act === 'comm-answer') {
+      const z = viewState.comm.quiz; if (!z || z.idx >= z.ids.length) return;
+      const q = COMMMAP[z.ids[z.idx]]; if (z.answers[q.id] !== undefined) return;
+      const idx = Number(ds.idx); z.answers[q.id] = idx;
+      const s = statOf(q.id); s.seen = true; s.last = Date.now(); s.lastSelected = idx; if (idx === q.ans) s.correctCount = (s.correctCount || 0) + 1; else s.wrongCount = (s.wrongCount || 0) + 1;
+      saveState(); renderRoute(true); return;
+    }
+    if (act === 'comm-next') { const z = viewState.comm.quiz; if (!z) return; if (z.idx < z.ids.length) z.idx++; renderRoute(true); return; }
+    if (act === 'comm-prev') { const z = viewState.comm.quiz; if (!z) return; if (z.idx > 0) z.idx--; renderRoute(true); return; }
+    if (act === 'comm-exit') { e.preventDefault(); viewState.comm.quiz = null; renderRoute(true); return; }
+    if (act === 'comm-writing-reveal') { viewState.comm.revealWriting[ds.id] = !viewState.comm.revealWriting[ds.id]; renderRoute(true); return; }
+    if (act === 'comm-writing-clear') { delete state.commWriting[ds.id]; saveState(); renderRoute(true); return; }
+    if (act === 'comm-speak-select') { viewState.comm.speakId = ds.id; renderRoute(true); return; }
+    if (act === 'comm-speak-reveal') { viewState.comm.revealSpeaking[ds.id] = !viewState.comm.revealSpeaking[ds.id]; renderRoute(true); return; }
+    if (act === 'comm-speak-start') { e.preventDefault(); startCommSpeak(Number(ds.sec), ds.label); return; }
+    if (act === 'comm-speak-reset') {
+      if (commSpeakTimer) { clearInterval(commSpeakTimer); commSpeakTimer = null; }
+      const t = document.getElementById('speak-timer'); if (t) { t.textContent = fmtDuration(Number(ds.sec)); t.classList.remove('warn'); }
+      const l = document.getElementById('speak-timer-label'); if (l) l.textContent = 'READY · use 15s to plan keywords'; return;
+    }
+    if (act === 'comm-sim-start') { e.preventDefault(); commStartSim(); return; }
+    if (act === 'comm-sim-pause') { e.preventDefault(); commPauseSim(); return; }
+    if (act === 'comm-sim-reset') { e.preventDefault(); commPauseSim(); viewState.comm.sim.remaining = 1800; commUpdateSimUI(); return; }
+
     /* ---- PYQ filters ---- */
     if (act === 'pyq-filter') { viewState.pyqType = ds.type; renderRoute(true); return; }
 
@@ -1414,10 +1616,24 @@
   /* keyboard shortcuts for quiz */
   document.addEventListener('keydown', function (e) {
     if (elModal.innerHTML) return;
+    const tg = (e.target && e.target.tagName || '').toLowerCase();
+    if (tg === 'input' || tg === 'textarea') return;
+    if (parseHash().path === 'comm') {
+      const z = viewState.comm.quiz; if (!z || z.idx >= z.ids.length) return;
+      const q = COMMMAP[z.ids[z.idx]], key = e.key, had = z.answers[q.id] !== undefined;
+      let oi = -1;
+      if (['1', '2', '3', '4'].includes(key)) oi = Number(key) - 1;
+      if (['a', 'b', 'c', 'd', 'A', 'B', 'C', 'D'].includes(key)) oi = 'abcd'.indexOf(key.toLowerCase());
+      if (oi >= 0 && !had) {
+        z.answers[q.id] = oi;
+        const s = statOf(q.id); s.seen = true; s.last = Date.now(); s.lastSelected = oi; if (oi === q.ans) s.correctCount = (s.correctCount || 0) + 1; else s.wrongCount = (s.wrongCount || 0) + 1;
+        saveState(); renderRoute(true); e.preventDefault(); return;
+      }
+      if (key === 'Enter' && had) { if (z.idx < z.ids.length) z.idx++; renderRoute(true); e.preventDefault(); return; }
+      return;
+    }
     if (parseHash().path !== 'quiz') return;
     const quiz = state.activeQuiz; if (!quiz) return;
-    const tag = (e.target && e.target.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea') return;
     const key = e.key;
     const isPractice = quiz.mode === 'practice';
     const curQ = QMAP[quiz.qids[quiz.current]];

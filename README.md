@@ -18,6 +18,7 @@ Open **`index.html`** in Chrome or Edge (double-click it). No server, build step
 |---|---|
 | **Dashboard** | Readiness score, exam countdown, next best actions, 2026 drive pattern, module mastery, candidate-review findings |
 | **10-Day Plan** | 49 tickable tasks across 10 days with time boxes, outcomes and direct links to the exact notes/lab/prompt/mock |
+| **Communication (Round 1)** | Dedicated English Communication studio: reported pattern + exact 2026 recalls, 38-question MCQ drill (16 grammar, 10 situational, 6 reading, 6 listening), Writing Lab (6 prompts with live word count + model answers), Speaking Studio (8 prompts with 15s/60s/90s timer + model answers), 30-minute timed simulation and 7-day micro-plan |
 | **AI Literacy** | Concept notes for 5 modules (Foundations, Prompting, RAG/Agents, Responsible AI, AI-Assisted Dev & Testing) + 51 applied, scenario-based MCQs with explanations and trap notes |
 | **Technical MCQs** | Concept notes + 60 applied MCQs across Logic/Pseudocode, DSA, DBMS/SQL, OOP/C++, Networks/APIs/HTTP, Cloud/Git/DevOps/Security |
 | **PYQ Vault** | 19 candidate-recalled entries from Sep–Dec 2026 drives: AI Literacy/technical topic clusters, debugging problems, AI-coding problems, cognitive, higher-package 13–16 LPA paper, selection reality and interviews. Confidence labels + caveats for inconsistent recalls |
@@ -29,7 +30,7 @@ Open **`index.html`** in Chrome or Edge (double-click it). No server, build step
 
 ### Question bank at a glance
 
-- **111 original applied MCQs** — 51 AI Literacy + 60 Technical
+- **10-day plan**, **Communication Round studio** (38 MCQs + 6 writing + 8 speaking prompts + timers), **111 original applied MCQs** — 51 AI Literacy + 60 Technical
 - **66 MCQs** tagged as "PYQ-style concept" where the underlying concept was reported in 2026 candidate reviews (not leaked stems)
 - **9 debugging problems**, **8 AI-coding problems**, **28 flashcards**, **5 puzzles**, **19 PYQ-vault entries**
 - Every answer includes **why it is correct** and **the trap/rule to remember**
